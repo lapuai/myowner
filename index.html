@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>椰！· 转盘与关卡</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Roboto, system-ui, -apple-system, 'Microsoft YaHei', sans-serif;
+            background: linear-gradient(145deg, #f0f9ff 0%, #e6f0fa 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 1.2rem 1rem 2rem;
+            color: #1e3a5f;
+            -webkit-tap-highlight-color: transparent;  /* 去掉移动端点击高亮 */
+        }
+
+        /* 正上方标题 */
+        .main-title {
+            font-size: 3.6rem;
+            font-weight: 800;
+            letter-spacing: 4px;
+            color: #1e4d7c;
+            text-shadow: 0 5px 0 #b8d4f0, 0 8px 16px rgba(30, 77, 124, 0.25);
+            margin-bottom: 1.2rem;
+            line-height: 1.1;
+            text-align: center;
+            position: relative;
+            display: inline-block;
+        }
+
+        .main-title::after {
+            content: '🥥';
+            font-size: 2.6rem;
+            position: absolute;
+            right: -2.4rem;
+            top: 0.1rem;
+            transform: rotate(15deg);
+            filter: drop-shadow(0 4px 6px rgba(0,0,0,0.15));
+        }
+
+        /* 主内容区 — 上下排列 */
+        .content-wrapper {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 1.8rem;
+            max-width: 560px;
+            width: 100%;
+            background: rgba(255, 255, 255, 0.5);
+            backdrop-filter: blur(4px);
+            border-radius: 48px;
+            padding: 1.8rem 1.5rem;
+            box-shadow: 0 20px 35px -10px rgba(30, 77, 124, 0.2), 0 0 0 1px rgba(255, 255, 255, 0.8) inset;
+        }
+
+        /* 上半部分: 转盘区域 */
+        .wheel-section {
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+
+        .wheel-container {
+            position: relative;
+            width: 100%;
+            max-width: 460px;
+            aspect-ratio: 1 / 1;
+            margin: 0 auto;
+            filter: drop-shadow(0 15px 15px rgba(0, 40, 70, 0.2));
+            touch-action: none;        /* 关键：禁止浏览器接管触摸手势 */
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        #wheelCanvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            border-radius: 50%;
+            transition: transform 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+            cursor: pointer;
+            background: #fefefe;
+            box-shadow: 0 0 0 5px #ffffff, 0 0 0 9px #b8d4f0, 0 22px 30px -8px #1e4d7c;
+            touch-action: none;        /* 画布本身也不允许滚动 */
+        }
+
+        /* 指针 */
+        .pointer {
+            position: absolute;
+            top: -20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 0;
+            height: 0;
+            border-left: 20px solid transparent;
+            border-right: 20px solid transparent;
+            border-top: 36px solid #1e4d7c;
+            filter: drop-shadow(0 6px 6px rgba(0,0,0,0.2));
+            z-index: 10;
+            transition: transform 0.2s;
+            pointer-events: none;      /* 指针不拦截触摸，让点击落到画布上 */
+        }
+
+        .pointer::after {
+            content: '';
+            position: absolute;
+            top: -9px;
+            left: -13px;
+            width: 26px;
+            height: 26px;
+            background: #1e4d7c;
+            border-radius: 50%;
+            box-shadow: 0 0 0 4px #f0f9ff;
+        }
+
+        .wheel-hint {
+            margin-top: 1.4rem;
+            font-size: 1rem;
+            color: #4b6a8b;
+            letter-spacing: 1px;
+            background: #d9e9fa;
+            padding: 0.55rem 1.4rem;
+            border-radius: 40px;
+            font-weight: 500;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.05);
+            transition: all 0.2s;
+            touch-action: manipulation; /* 允许点击，不触发缩放 */
+            cursor: pointer;
+        }
+
+        .wheel-hint.clicked {
+            background: #1e4d7c;
+            color: white;
+            transform: scale(1.02);
+        }
+
+        /* 下半部分: 下拉菜单区域 */
+        .links-section {
+            width: 100%;
+            max-width: 460px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: 1rem;
+        }
+
+        /* 下拉菜单容器 */
+        .dropdown {
+            position: relative;
+            width: 100%;
+        }
+
+        /* 触发按钮 */
+        .dropdown-trigger {
+            display: flex;
+            align-items: center;
+            gap: 0.9rem;
+            background: #ffffff;
+            padding: 1.15rem 1.5rem;
+            border-radius: 24px;
+            box-shadow: 0 10px 18px -8px rgba(30, 77, 124, 0.25), 0 0 0 1px #d9e9fa;
+            transition: all 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+            border-left: 7px solid #1e4d7c;
+            color: #1e3a5f;
+            font-size: 1.2rem;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            cursor: pointer;
+            width: 100%;
+            user-select: none;
+            touch-action: manipulation; /* 关键：允许点击，避免双击缩放 */
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .dropdown-trigger .box-icon {
+            font-size: 1.6rem;
+            line-height: 1;
+            transition: transform 0.3s;
+        }
+
+        .dropdown-trigger .box-arrow {
+            margin-left: auto;
+            font-size: 1.4rem;
+            opacity: 0.5;
+            transition: all 0.25s;
+        }
+
+        .dropdown-trigger:hover {
+            transform: translateY(-4px) scale(1.01);
+            box-shadow: 0 18px 24px -10px #1e4d7c, 0 0 0 2px #1e4d7c inset;
+            border-left-width: 10px;
+            background: #f6fbff;
+        }
+
+        .dropdown-trigger:hover .box-icon {
+            transform: scale(1.15) rotate(5deg);
+        }
+
+        .dropdown-trigger:hover .box-arrow {
+            opacity: 1;
+            transform: translateX(5px);
+        }
+
+        .dropdown-trigger:active {
+            transform: scale(0.98);
+            box-shadow: 0 6px 12px -5px #1e4d7c;
+        }
+
+        /* 不同触发框的左边框颜色微调 */
+        .dropdown:nth-child(1) .dropdown-trigger { border-left-color: #1e4d7c; }
+        .dropdown:nth-child(2) .dropdown-trigger { border-left-color: #3b82a6; }
+        .dropdown:nth-child(3) .dropdown-trigger { border-left-color: #6ba3c7; }
+
+        /* 下拉菜单列表 */
+        .dropdown-menu {
+            position: absolute;
+            top: calc(100% + 10px);
+            left: 0;
+            width: 100%;
+            background: #ffffff;
+            border-radius: 20px;
+            box-shadow: 0 18px 30px -8px rgba(30, 77, 124, 0.35), 0 0 0 1px #d9e9fa;
+            padding: 0.5rem 0;
+            opacity: 0;
+            visibility: hidden;
+            transform: translateY(-8px);
+            transition: opacity 0.25s ease, transform 0.25s ease, visibility 0.25s;
+            z-index: 100;
+            max-height: 0;
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+
+        .dropdown.open .dropdown-menu {
+            opacity: 1;
+            visibility: visible;
+            transform: translateY(0);
+            max-height: 500px;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;  /* iOS 平滑滚动 */
+        }
+
+        .dropdown-menu a {
+            display: flex;
+            align-items: center;
+            gap: 0.7rem;
+            padding: 0.8rem 1.5rem;
+            text-decoration: none;
+            color: #1e3a5f;
+            font-size: 1.05rem;
+            font-weight: 500;
+            transition: background 0.15s, padding-left 0.15s;
+            border-left: 4px solid transparent;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .dropdown-menu a .level-icon {
+            font-size: 1rem;
+            opacity: 0.7;
+        }
+
+        .dropdown-menu a:hover {
+            background: #e6f0fa;
+            padding-left: 1.9rem;
+            border-left-color: #1e4d7c;
+        }
+
+        .dropdown-menu a:first-child { border-radius: 20px 20px 0 0; }
+        .dropdown-menu a:last-child { border-radius: 0 0 20px 20px; }
+
+        .dropdown-menu::-webkit-scrollbar { width: 5px; }
+        .dropdown-menu::-webkit-scrollbar-track { background: #f0f9ff; border-radius: 10px; }
+        .dropdown-menu::-webkit-scrollbar-thumb { background: #b8d4f0; border-radius: 10px; }
+
+        /* ==================== 弹出提示框 ==================== */
+        .result-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(10, 20, 40, 0.55);
+            backdrop-filter: blur(6px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.3s ease, visibility 0.3s ease;
+            touch-action: manipulation;
+        }
+
+        .result-modal.show {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .result-box {
+            background: linear-gradient(145deg, #ffffff, #eef6ff);
+            border-radius: 40px;
+            padding: 2.2rem 2rem;
+            box-shadow: 0 30px 50px -12px #1e4d7c, 0 0 0 3px #ffffff, 0 0 0 6px #b8d4f0;
+            text-align: center;
+            max-width: 440px;
+            width: 88%;
+            transform: scale(0.85);
+            transition: transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+            position: relative;
+            touch-action: manipulation;
+        }
+
+        .result-modal.show .result-box {
+            transform: scale(1);
+        }
+
+        .result-box .congrats-icon {
+            font-size: 3.4rem;
+            margin-bottom: 0.4rem;
+            display: block;
+            filter: drop-shadow(0 6px 8px rgba(0,0,0,0.15));
+            animation: bounceIcon 1.2s infinite alternate;
+        }
+
+        @keyframes bounceIcon {
+            0% { transform: translateY(0) scale(1); }
+            100% { transform: translateY(-10px) scale(1.05); }
+        }
+
+        .result-box .congrats-title {
+            font-size: 1.4rem;
+            font-weight: 700;
+            color: #1e4d7c;
+            letter-spacing: 1px;
+            margin-bottom: 0.5rem;
+        }
+
+        .result-box .result-text {
+            font-size: 2.1rem;
+            font-weight: 800;
+            color: #1e4d7c;
+            background: #d9e9fa;
+            padding: 0.9rem 1.2rem;
+            border-radius: 20px;
+            margin: 0.9rem 0;
+            line-height: 1.4;
+            word-break: break-word;
+            box-shadow: 0 4px 12px rgba(30, 77, 124, 0.15) inset;
+            text-shadow: 0 2px 0 #ffffff;
+        }
+
+        .result-box .close-btn {
+            margin-top: 0.8rem;
+            background: #1e4d7c;
+            color: white;
+            border: none;
+            padding: 0.85rem 2.4rem;
+            border-radius: 40px;
+            font-size: 1.1rem;
+            font-weight: 600;
+            letter-spacing: 1px;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 8px 16px -6px #0f2b44;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .result-box .close-btn:hover {
+            background: #255e94;
+            transform: scale(1.03);
+            box-shadow: 0 12px 20px -6px #0f2b44;
+        }
+
+        .result-box .close-btn:active {
+            transform: scale(0.97);
+        }
+
+        /* 响应式微调 */
+        @media (max-width: 600px) {
+            body {
+                padding: 0.8rem 0.8rem 1.5rem;
+            }
+            .main-title {
+                font-size: 3rem;
+                margin-bottom: 1rem;
+            }
+            .main-title::after {
+                font-size: 2.2rem;
+                right: -2rem;
+            }
+            .content-wrapper {
+                padding: 1.4rem 1rem;
+                border-radius: 36px;
+                gap: 1.4rem;
+            }
+            .wheel-container {
+                max-width: 380px;
+            }
+            .pointer {
+                border-left-width: 16px;
+                border-right-width: 16px;
+                border-top-width: 28px;
+                top: -15px;
+            }
+            .pointer::after {
+                width: 20px; height: 20px; top: -7px; left: -10px;
+            }
+            .dropdown-trigger {
+                padding: 1rem 1.2rem;
+                font-size: 1.1rem;
+            }
+            .dropdown-trigger .box-icon { font-size: 1.4rem; }
+            .result-box { padding: 1.8rem 1.2rem; }
+            .result-box .result-text { font-size: 1.7rem; }
+            .result-box .congrats-title { font-size: 1.2rem; }
+        }
+
+        @media (max-width: 400px) {
+            .main-title {
+                font-size: 2.6rem;
+            }
+            .main-title::after {
+                font-size: 1.8rem;
+                right: -1.7rem;
+            }
+            .wheel-container {
+                max-width: 300px;
+            }
+            .dropdown-trigger {
+                font-size: 1rem;
+                padding: 0.9rem 1rem;
+            }
+            .dropdown-trigger .box-icon { font-size: 1.2rem; }
+            .dropdown-menu a {
+                font-size: 0.95rem;
+                padding: 0.7rem 1.2rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- 正上方大标题 -->
+    <h1 class="main-title">椰！</h1>
+
+    <!-- 上下内容区 -->
+    <div class="content-wrapper">
+        <!-- 上半部分：大转盘 -->
+        <div class="wheel-section">
+            <div class="wheel-container" id="wheelContainer">
+                <div class="pointer"></div>
+                <canvas id="wheelCanvas" width="800" height="800"></canvas>
+            </div>
+            <div class="wheel-hint" id="wheelHint">点击转盘试试运气 🍀</div>
+        </div>
+
+        <!-- 下半部分：三个下拉菜单 -->
+        <div class="links-section">
+            <!-- 下拉菜单 1 -->
+            <div class="dropdown" id="dropdown1">
+                <div class="dropdown-trigger">
+                    <span class="box-icon">⚡</span>
+                    <span>电机！冲锋</span>
+                    <span class="box-arrow">▾</span>
+                </div>
+                <div class="dropdown-menu">
+                    <a href="#level1"><span class="level-icon">1️⃣</span> 第一关</a>
+                    <a href="#level2"><span class="level-icon">2️⃣</span> 第二关</a>
+                    <a href="#level3"><span class="level-icon">3️⃣</span> 第三关</a>
+                    <a href="#level4"><span class="level-icon">4️⃣</span> 第四关</a>
+                    <a href="#level5"><span class="level-icon">5️⃣</span> 第五关</a>
+                    <a href="#level6"><span class="level-icon">6️⃣</span> 第六关</a>
+                    <a href="#level7"><span class="level-icon">7️⃣</span> 第七关</a>
+                    <a href="#level8"><span class="level-icon">8️⃣</span> 第八关</a>
+                    <a href="#level9"><span class="level-icon">9️⃣</span> 第九关</a>
+                    <a href="#level10"><span class="level-icon">🔟</span> 第十关</a>
+                </div>
+            </div>
+
+            <!-- 下拉菜单 2 -->
+            <div class="dropdown" id="dropdown2">
+                <div class="dropdown-trigger">
+                    <span class="box-icon">🌊</span>
+                    <span>椰风海韵</span>
+                    <span class="box-arrow">▾</span>
+                </div>
+                <div class="dropdown-menu">
+                    <a href="#wave1"><span class="level-icon">1️⃣</span> 第一关</a>
+                    <a href="#wave2"><span class="level-icon">2️⃣</span> 第二关</a>
+                    <a href="#wave3"><span class="level-icon">3️⃣</span> 第三关</a>
+                    <a href="#wave4"><span class="level-icon">4️⃣</span> 第四关</a>
+                    <a href="#wave5"><span class="level-icon">5️⃣</span> 第五关</a>
+                    <a href="#wave6"><span class="level-icon">6️⃣</span> 第六关</a>
+                    <a href="#wave7"><span class="level-icon">7️⃣</span> 第七关</a>
+                    <a href="#wave8"><span class="level-icon">8️⃣</span> 第八关</a>
+                    <a href="#wave9"><span class="level-icon">9️⃣</span> 第九关</a>
+                    <a href="#wave10"><span class="level-icon">🔟</span> 第十关</a>
+                </div>
+            </div>
+
+            <!-- 下拉菜单 3 -->
+            <div class="dropdown" id="dropdown3">
+                <div class="dropdown-trigger">
+                    <span class="box-icon">🍮</span>
+                    <span>布丁奶茶</span>
+                    <span class="box-arrow">▾</span>
+                </div>
+                <div class="dropdown-menu">
+                    <a href="#pudding1"><span class="level-icon">1️⃣</span> 第一关</a>
+                    <a href="#pudding2"><span class="level-icon">2️⃣</span> 第二关</a>
+                    <a href="#pudding3"><span class="level-icon">3️⃣</span> 第三关</a>
+                    <a href="#pudding4"><span class="level-icon">4️⃣</span> 第四关</a>
+                    <a href="#pudding5"><span class="level-icon">5️⃣</span> 第五关</a>
+                    <a href="#pudding6"><span class="level-icon">6️⃣</span> 第六关</a>
+                    <a href="#pudding7"><span class="level-icon">7️⃣</span> 第七关</a>
+                    <a href="#pudding8"><span class="level-icon">8️⃣</span> 第八关</a>
+                    <a href="#pudding9"><span class="level-icon">9️⃣</span> 第九关</a>
+                    <a href="#pudding10"><span class="level-icon">🔟</span> 第十关</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 转盘结果弹出提示 -->
+    <div class="result-modal" id="resultModal">
+        <div class="result-box">
+            <span class="congrats-icon">🎉</span>
+            <div class="congrats-title">恭喜你抽到了</div>
+            <div class="result-text" id="resultText">—</div>
+            <button class="close-btn" id="closeModalBtn">好的！</button>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            // ==================== 转盘部分 ====================
+            const canvas = document.getElementById('wheelCanvas');
+            const ctx = canvas.getContext('2d');
+            const wheelHint = document.getElementById('wheelHint');
+            const wheelContainer = document.getElementById('wheelContainer');
+            const resultModal = document.getElementById('resultModal');
+            const resultText = document.getElementById('resultText');
+            const closeModalBtn = document.getElementById('closeModalBtn');
+            
+            const SEGMENTS = 8;
+            const COLORS = [
+                '#FFE5B4', '#FFDAB9', '#FFF0D4', '#FDE2C4',
+                '#FFEACB', '#FFF5E6', '#FFE4C4', '#FCE6C9'
+            ];
+            const LABELS = [
+                '电机冲锋一号',
+                '椰风海韵夏日',
+                '布丁奶茶加糖',
+                '面包出炉香喷',
+                '奶油蛋糕甜心',
+                '油画色彩斑斓',
+                '面团发酵好了',
+                '椰子水清又凉'
+            ];
+            
+            const CANVAS_SIZE = 800;
+            canvas.width = CANVAS_SIZE;
+            canvas.height = CANVAS_SIZE;
+            
+            let rotationAngle = 0;
+            let isSpinning = false;
+            let spinVelocity = 0;
+            let spinDecay = 0.985;
+            let spinStopThreshold = 0.002;
+            
+            // 防重复触发锁（触摸和点击可能同时触发）
+            let spinLock = false;
+            
+            function getCurrentSegmentIndex(angle) {
+                const pointerAngle = -Math.PI / 2;
+                const segmentAngle = (Math.PI * 2) / SEGMENTS;
+                let normalizedPointer = ((pointerAngle - angle) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+                let index = Math.floor(normalizedPointer / segmentAngle);
+                if (index >= SEGMENTS) index = SEGMENTS - 1;
+                if (index < 0) index = 0;
+                return index;
+            }
+            
+            function drawWheel(angle) {
+                const width = canvas.width;
+                const height = canvas.height;
+                const centerX = width / 2;
+                const centerY = height / 2;
+                const radius = Math.min(width, height) * 0.43;
+
+                ctx.clearRect(0, 0, width, height);
+
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, radius + 12, 0, Math.PI * 2);
+                ctx.fillStyle = '#d9e9fa';
+                ctx.fill();
+                ctx.strokeStyle = '#b8d4f0';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+
+                const segmentAngle = (Math.PI * 2) / SEGMENTS;
+                
+                for (let i = 0; i < SEGMENTS; i++) {
+                    const startAngle = i * segmentAngle + angle;
+                    const endAngle = startAngle + segmentAngle;
+
+                    ctx.beginPath();
+                    ctx.moveTo(centerX, centerY);
+                    ctx.arc(centerX, centerY, radius, startAngle, endAngle);
+                    ctx.closePath();
+                    ctx.fillStyle = COLORS[i % COLORS.length];
+                    ctx.fill();
+                    
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 5;
+                    ctx.beginPath();
+                    ctx.moveTo(centerX, centerY);
+                    ctx.arc(centerX, centerY, radius, startAngle, endAngle);
+                    ctx.lineTo(centerX, centerY);
+                    ctx.stroke();
+
+                    const midAngle = startAngle + segmentAngle / 2;
+                    const textRadius = radius * 0.68;
+                    const textX = centerX + Math.cos(midAngle) * textRadius;
+                    const textY = centerY + Math.sin(midAngle) * textRadius;
+                    
+                    ctx.save();
+                    ctx.translate(textX, textY);
+                    
+                    let textRotation = midAngle;
+                    if (midAngle > Math.PI/2 && midAngle < 3*Math.PI/2) {
+                        textRotation += Math.PI;
+                    }
+                    ctx.rotate(textRotation);
+                    
+                    ctx.font = 'bold 28px "Segoe UI", "Microsoft YaHei", sans-serif';
+                    ctx.fillStyle = '#1e3a5f';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.shadowColor = 'rgba(255,255,255,0.9)';
+                    ctx.shadowBlur = 8;
+                    ctx.fillText(LABELS[i], 0, 0);
+                    ctx.shadowBlur = 0;
+                    
+                    ctx.restore();
+                }
+
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, radius * 0.18, 0, Math.PI * 2);
+                ctx.fillStyle = '#ffffff';
+                ctx.shadowColor = 'rgba(30, 77, 124, 0.3)';
+                ctx.shadowBlur = 20;
+                ctx.fill();
+                ctx.shadowBlur = 0;
+                ctx.strokeStyle = '#1e4d7c';
+                ctx.lineWidth = 6;
+                ctx.stroke();
+                
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, radius * 0.07, 0, Math.PI * 2);
+                ctx.fillStyle = '#1e4d7c';
+                ctx.fill();
+            }
+
+            drawWheel(rotationAngle);
+
+            function spinAnimation() {
+                if (!isSpinning) return;
+                rotationAngle += spinVelocity;
+                spinVelocity *= spinDecay;
+                drawWheel(rotationAngle);
+
+                if (Math.abs(spinVelocity) < spinStopThreshold) {
+                    isSpinning = false;
+                    spinVelocity = 0;
+                    
+                    const segmentIndex = getCurrentSegmentIndex(rotationAngle);
+                    const wonLabel = LABELS[segmentIndex];
+                    
+                    resultText.textContent = wonLabel;
+                    resultModal.classList.add('show');
+                    
+                    wheelHint.textContent = '✨ 转盘停啦！';
+                    wheelHint.classList.add('clicked');
+                    setTimeout(() => {
+                        wheelHint.textContent = '点击转盘试试运气 🍀';
+                        wheelHint.classList.remove('clicked');
+                    }, 1200);
+                    return;
+                }
+                requestAnimationFrame(spinAnimation);
+            }
+
+            function startSpin() {
+                if (isSpinning) return;
+                resultModal.classList.remove('show');
+                
+                const baseSpeed = 0.06 + Math.random() * 0.06;
+                spinVelocity = (Math.random() > 0.5 ? 1 : -1) * baseSpeed;
+                spinDecay = 0.985 + Math.random() * 0.006;
+                isSpinning = true;
+                wheelHint.textContent = '🌀 转起来啦...';
+                wheelHint.classList.remove('clicked');
+                requestAnimationFrame(spinAnimation);
+            }
+
+            // 统一触发处理：同时支持触摸和鼠标，且防重复
+            function handleSpinTrigger(e) {
+                if (e) {
+                    e.preventDefault();   // 阻止触摸时的默认滚动/缩放
+                }
+                if (spinLock) return;
+                spinLock = true;
+                setTimeout(() => { spinLock = false; }, 400);
+                startSpin();
+            }
+
+            // 画布：触摸 + 点击
+            canvas.addEventListener('touchstart', handleSpinTrigger, { passive: false });
+            canvas.addEventListener('click', handleSpinTrigger);
+
+            // 提示文字：触摸 + 点击
+            wheelHint.addEventListener('touchstart', handleSpinTrigger, { passive: false });
+            wheelHint.addEventListener('click', handleSpinTrigger);
+
+            // 容器兜底（点到指针或边缘也能转）
+            wheelContainer.addEventListener('touchstart', (e) => {
+                if (e.target === canvas || e.target === wheelHint) return;
+                handleSpinTrigger(e);
+            }, { passive: false });
+            wheelContainer.addEventListener('click', (e) => {
+                if (e.target === canvas || e.target === wheelHint) return;
+                handleSpinTrigger(e);
+            });
+
+            // 关闭弹窗：触摸 + 点击
+            function closeModal() {
+                resultModal.classList.remove('show');
+            }
+            closeModalBtn.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                closeModal();
+            }, { passive: false });
+            closeModalBtn.addEventListener('click', closeModal);
+
+            resultModal.addEventListener('touchstart', (e) => {
+                if (e.target === resultModal) closeModal();
+            }, { passive: false });
+            resultModal.addEventListener('click', (e) => {
+                if (e.target === resultModal) closeModal();
+            });
+
+            // ==================== 下拉菜单逻辑 ====================
+            const dropdowns = document.querySelectorAll('.dropdown');
+            
+            dropdowns.forEach(dropdown => {
+                const trigger = dropdown.querySelector('.dropdown-trigger');
+                const menu = dropdown.querySelector('.dropdown-menu');
+                
+                let menuLock = false;
+                
+                function toggleMenu(e) {
+                    if (e) e.preventDefault();
+                    if (menuLock) return;
+                    menuLock = true;
+                    setTimeout(() => { menuLock = false; }, 300);
+                    
+                    // 关闭其他菜单
+                    dropdowns.forEach(d => {
+                        if (d !== dropdown) d.classList.remove('open');
+                    });
+                    dropdown.classList.toggle('open');
+                }
+                
+                // 同时监听触摸和点击
+                trigger.addEventListener('touchstart', toggleMenu, { passive: false });
+                trigger.addEventListener('click', toggleMenu);
+                
+                // 菜单项点击后关闭
+                menu.querySelectorAll('a').forEach(link => {
+                    link.addEventListener('touchstart', (e) => {
+                        // 不阻止默认，让链接正常跳转
+                        setTimeout(() => dropdown.classList.remove('open'), 50);
+                    }, { passive: true });
+                    link.addEventListener('click', () => {
+                        dropdown.classList.remove('open');
+                    });
+                });
+            });
+
+            // 点击页面其他地方关闭所有菜单
+            document.addEventListener('touchstart', (e) => {
+                dropdowns.forEach(dropdown => {
+                    if (!dropdown.contains(e.target)) {
+                        dropdown.classList.remove('open');
+                    }
+                });
+            }, { passive: true });
+
+            document.addEventListener('click', (e) => {
+                dropdowns.forEach(dropdown => {
+                    if (!dropdown.contains(e.target)) {
+                        dropdown.classList.remove('open');
+                    }
+                });
+            });
+
+            // Esc 关闭
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    dropdowns.forEach(d => d.classList.remove('open'));
+                    resultModal.classList.remove('show');
+                }
+            });
+        })();
+    </script>
+</body>
+</html>
